@@ -27,6 +27,11 @@ function OnCategoriesLoaded() as void
     return
   end if
 
+  m.categoryIds.push("recent-video")
+  recentContent = CreateObject("roSGNode", "ContentNode")
+  recentContent.SetFields({ title: "Recent" })
+  listContent.appendChild(recentContent)
+
   for each item in m.getRequest.listing
     m.categoryIds.push(item.id)
     itemContent = CreateObject("roSGNode", "ContentNode")

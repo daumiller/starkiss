@@ -166,14 +166,36 @@ function activateIndex(index as integer, autoplay as boolean) as boolean
     pushParent(node_id)
   else
     m.playingIndex = index
-    node_url       = m.global.serverAddress + "/media/" + node_id
-    content        = CreateObject("roSGNode", "ContentNode")
-    content.url    = node_url
-    content.title  = node_title
-    m.top.playerContent = content ' start playing
+
+    if node_type = "file-video" then
+      m.pendingPlayId    = node_id
+      m.pendingPlayTitle = node_title
+      m.positionRequest  = CreateObject("roSGNode", "MediaPositionRequest")
+      m.positionRequest.SetFields({ id: node_id })
+      m.positionRequest.ObserveField("progress", "onPositionLoaded")
+      m.positionRequest.control = "RUN"
+    else
+      startPlayback(node_id, node_title, false, 0)
+    end if
   end if
 
   return true
+end function
+
+function onPositionLoaded() as void
+  startPlayback(m.pendingPlayId, m.pendingPlayTitle, true, m.positionRequest.progress)
+end function
+
+' isVideo distinguishes file-video (progress-tracked) from file-audio (not) for Main.brs.
+function startPlayback(node_id as string, node_title as string, isVideo as boolean, resumePosition as integer) as void
+  node_url      = m.global.serverAddress + "/media/" + node_id
+  content       = CreateObject("roSGNode", "ContentNode")
+  content.id    = node_id
+  content.url   = node_url
+  content.title = node_title
+  content.AddFields({ isVideo: isVideo })
+  m.top.resumePosition = resumePosition
+  m.top.playerContent  = content ' start playing
 end function
 
 function OnPosterController_KeyPress() as void

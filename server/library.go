@@ -32,11 +32,31 @@ func startupMigration(target string) (exit_code int) {
   return 0
 }
 
+// Read a property from the database, creating it with a default value if it doesn't exist yet.
+func propertyIntGetOrDefault(key string, fallback int64) int64 {
+  value_string, err := library.PropertyGet(key)
+  if err == library.ErrNotFound {
+    value_string = strconv.FormatInt(fallback, 10)
+    err = library.PropertySet(key, value_string)
+    if err != nil { fmt.Printf("Error creating property \"%s\": %s\n", key, err.Error()) ; os.Exit(-1) }
+    return fallback
+  }
+  if err != nil { fmt.Printf("Error reading property \"%s\": %s\n", key, err.Error()) ; os.Exit(-1) }
+
+  value, err := strconv.ParseInt(value_string, 10, 64)
+  if err != nil { fmt.Printf("Invalid property \"%s\": %s\n", key, err.Error()) ; os.Exit(-1) }
+  return value
+}
+
 // Read properties from database.
 func startupProperties() {
   var err error
   JWT_KEY, err = library.JwtKeyGet()
   if err != nil { fmt.Printf("JWT Error: %s\n", err.Error()) ; os.Exit(-1) }
+
+  PROGRESS_ABORTED_CUTOFF = propertyIntGetOrDefault("progress_aborted_cutoff", 30)
+  PROGRESS_CREDITS_SHORT  = propertyIntGetOrDefault("progress_credits_short", 300)
+  PROGRESS_CREDITS_LONG   = propertyIntGetOrDefault("progress_credits_long", 600)
 
   // validate media_path
   for library.MediaPathValid() == false {

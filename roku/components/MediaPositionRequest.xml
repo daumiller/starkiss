@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component name="MediaPositionRequest" extends="Task">
+  <script type="text/brightscript" uri="pkg:/components/MediaPositionRequest.brs" />
+  <interface>
+
+    <!-- input fields -->
+    <field id="id" type="string" />
+
+    <!-- output fields -->
+    <field id="progress" type="integer" alwaysNotify="true" />
+    <field id="duration" type="integer" />
+
+  </interface>
+</component>

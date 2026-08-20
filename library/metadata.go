@@ -37,6 +37,8 @@ type Metadata struct {
   Streams     []FileStream      `json:"streams"`
   Duration    int64             `json:"duration"`
   Size        int64             `json:"size"`
+  Progress    int64             `json:"progress"`
+  TimeScanned int64             `json:"time_scanned"`
 }
 
 type PathComponent struct {
@@ -57,6 +59,8 @@ func (md *Metadata) Copy() (*Metadata) {
   copy.Streams     = make([]FileStream, len(md.Streams))
   copy.Duration    = md.Duration
   copy.Size        = md.Size
+  copy.Progress    = md.Progress
+  copy.TimeScanned = md.TimeScanned
 
   for index, stream := range md.Streams {
     stream_copy := stream.Copy()
@@ -255,6 +259,38 @@ func MetadataRead(id string) (*Metadata, error) {
   err := dbRecordRead(&md, id)
   if err != nil { return nil, err }
   return &md, nil
+}
+
+// Clamp new_progress to [0, Duration], and persist.
+func (md *Metadata) ProgressSet(new_progress int64) error {
+  if new_progress < 0          { new_progress = 0           }
+  if new_progress > md.Duration { new_progress = md.Duration }
+  err := dbRecordPatch(md, map[string]any { "progress": new_progress })
+  if err != nil { return ErrQueryFailed }
+  return nil
+}
+
+// Report stored Progress, unless the client likely aborted early or is in the end credits, in which case report 0.
+func (md *Metadata) ProgressReport(aborted_cutoff int64, credits_short int64, credits_long int64) int64 {
+  if md.Progress < aborted_cutoff { return 0 }
+
+  remaining := md.Duration - md.Progress
+  if md.Duration < (45 * 60) {
+    if remaining < credits_short { return 0 }
+  } else {
+    if remaining < credits_long { return 0 }
+  }
+
+  return md.Progress
+}
+
+// 12 most-recently-scanned "file-video" records, newest first.
+func MetadataRecentVideo() ([]Metadata, error) {
+  records, err := dbRecordWhere(&Metadata{}, `(media_type = ?) ORDER BY time_scanned DESC LIMIT 12`, string(MetadataMediaTypeFileVideo))
+  if err != nil { return nil, ErrQueryFailed }
+  metadata := make([]Metadata, len(records))
+  for index, record := range records { metadata[index] = *(record.(*Metadata)) }
+  return metadata, nil
 }
 
 func PathForId(id string) ([]PathComponent, error) {
@@ -506,6 +542,8 @@ func (md *Metadata) FieldsRead() (fields map[string]any, err error) {
   fields["streams"      ] = streams_string
   fields["duration"     ] = md.Duration
   fields["size"         ] = md.Size
+  fields["progress"     ] = md.Progress
+  fields["time_scanned" ] = md.TimeScanned
 
   return fields, nil
 }
@@ -522,6 +560,8 @@ func (md *Metadata) FieldsReplace(fields map[string]any) (err error) {
   md.Streams          = streams
   md.Duration         = fields["duration"         ].(int64)
   md.Size             = fields["size"             ].(int64)
+  md.Progress         = fields["progress"         ].(int64)
+  md.TimeScanned      = fields["time_scanned"     ].(int64)
 
   return nil
 }
@@ -534,6 +574,8 @@ func (md *Metadata) FieldsPatch(fields map[string]any) (err error) {
   if name_sort,    ok := fields["name_sort"]    ; ok { md.NameSort    = name_sort.(string)                     }
   if duration,     ok := fields["duration"]     ; ok { md.Duration    = duration.(int64)                       }
   if size,         ok := fields["size"]         ; ok { md.Size        = size.(int64)                           }
+  if progress,     ok := fields["progress"]     ; ok { md.Progress    = progress.(int64)                       }
+  if time_scanned, ok := fields["time_scanned"] ; ok { md.TimeScanned = time_scanned.(int64)                   }
 
   if streams, ok := fields["streams"] ; ok {
     streams_string := streams.(string)
@@ -562,6 +604,8 @@ func (md_a *Metadata) FieldsDifference(other dbRecord) (diff map[string]any, err
   if a_streams_string != b_streams_string { diff["streams"      ] = b_streams_string       }
   if md_a.Duration    != md_b.Duration    { diff["duration"     ] = md_b.Duration          }
   if md_a.Size        != md_b.Size        { diff["size"         ] = md_b.Size              }
+  if md_a.Progress    != md_b.Progress    { diff["progress"     ] = md_b.Progress          }
+  if md_a.TimeScanned != md_b.TimeScanned { diff["time_scanned" ] = md_b.TimeScanned       }
 
   return diff, nil
 }

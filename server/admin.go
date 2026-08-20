@@ -1,6 +1,7 @@
 package main
 
 import (
+  "strconv"
   "strings"
   "image"
   _ "image/jpeg"
@@ -50,6 +51,17 @@ func adminPropertiesUpdate(context echo.Context) error {
     if err == library.ErrQueryFailed { return debug500(context, err) }
     if err != nil { return json400(context, err) }
   }
+
+  for key, value := range updates {
+    parsed, err := strconv.ParseInt(value, 10, 64)
+    if err != nil { continue }
+    switch key {
+      case "progress_aborted_cutoff": PROGRESS_ABORTED_CUTOFF = parsed
+      case "progress_credits_short":  PROGRESS_CREDITS_SHORT  = parsed
+      case "progress_credits_long":   PROGRESS_CREDITS_LONG   = parsed
+    }
+  }
+
   return json200(context, map[string]string{})
 }
 

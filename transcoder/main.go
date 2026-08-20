@@ -245,6 +245,8 @@ func setComplete(inp *library.InputFile, output_path string, name_display string
   md.Streams     = output_streams
   md.Duration    = output_duration
   md.Size        = output_size
+  md.Progress    = 0
+  md.TimeScanned = inp.TimeScanned
   err = library.MetadataCreate(&md)
   if err != nil { setFailed(inp, fmt.Sprintf("Error creating metadata record: %s\n", err.Error())) ; return }
 

@@ -10,9 +10,13 @@ import (
 )
 
 func startupClientRoutes(server *echo.Echo) {
-  server.GET("/client/ping",        clientServePing)
-  server.GET("/client/categories",  clientServeCategories)
-  server.GET("/client/listing/:id", clientServeListing)
+  server.GET ("/client/ping",              clientServePing)
+  server.GET ("/client/categories",        clientServeCategories)
+  server.GET ("/client/listing/:id",       clientServeListing)
+  server.GET ("/client/recent-video",      clientServeRecentVideo)
+  server.GET ("/client/metadata/:id",      clientServeMetadataById)
+  server.GET ("/client/video-progress/:id", clientServeVideoProgressGet)
+  server.POST("/client/video-progress/:id", clientServeVideoProgressSet)
 }
 
 func clientServePing(context echo.Context) error {
@@ -111,6 +115,67 @@ func clientServeListing_Category(context echo.Context, cat *library.Category) er
   }
 
   return context.JSON(200, listing)
+}
+
+func clientServeRecentVideo(context echo.Context) error {
+  metadata, err := library.MetadataRecentVideo()
+  if err != nil { return debug500(context, err) }
+
+  var listing ClientListing
+  listing.Id           = "recent-video"
+  listing.Name         = "Recent"
+  listing.ParentId     = ""
+  listing.Path         = []library.PathComponent{{Id: "recent-video", Name: "Recent"}}
+  listing.PosterRatio  = ClientPosterRatio2x3
+  listing.ListingType  = ClientListingTypeMovies
+  listing.EntryCount   = len(metadata)
+  listing.Entries      = make([]ClientListingEntry, listing.EntryCount)
+
+  for index, md := range metadata {
+    listing.Entries[index].Id        = md.Id
+    listing.Entries[index].Name      = md.NameDisplay
+    listing.Entries[index].EntryType = string(md.MediaType)
+  }
+
+  return context.JSON(200, listing)
+}
+
+func clientServeMetadataById(context echo.Context) error {
+  id := context.Param("id")
+  md, err := library.MetadataRead(id)
+  if err == library.ErrNotFound { return context.NoContent(404) }
+  if err != nil { return debug500(context, err) }
+  return context.JSON(200, md)
+}
+
+func clientServeVideoProgressGet(context echo.Context) error {
+  id := context.Param("id")
+  md, err := library.MetadataRead(id)
+  if err == library.ErrNotFound { return context.NoContent(404) }
+  if err != nil { return debug500(context, err) }
+  if md.MediaType != library.MetadataMediaTypeFileVideo { return context.NoContent(400) }
+
+  reported := md.ProgressReport(PROGRESS_ABORTED_CUTOFF, PROGRESS_CREDITS_SHORT, PROGRESS_CREDITS_LONG)
+  return context.JSON(200, map[string]int64{"progress": reported, "duration": md.Duration})
+}
+
+type ClientVideoProgressSetRequest struct {
+  Progress int64 `json:"progress"`
+}
+func clientServeVideoProgressSet(context echo.Context) error {
+  id := context.Param("id")
+  md, err := library.MetadataRead(id)
+  if err == library.ErrNotFound { return context.NoContent(404) }
+  if err != nil { return debug500(context, err) }
+  if md.MediaType != library.MetadataMediaTypeFileVideo { return context.NoContent(400) }
+
+  request := ClientVideoProgressSetRequest{}
+  if err := context.Bind(&request); err != nil { return json400(context, err) }
+
+  err = md.ProgressSet(request.Progress)
+  if err != nil { return debug500(context, err) }
+
+  return context.JSON(200, map[string]string{})
 }
 
 func clientServeListing_Metadata(context echo.Context, md *library.Metadata) error {

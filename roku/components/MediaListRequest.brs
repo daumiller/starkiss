@@ -7,7 +7,11 @@ function requestMediaList() as void
   contentNode.SetFields({ role: "Content" })
 
   url = CreateObject("roUrlTransfer")
-  url.SetUrl(m.global.serverAddress + "/client/listing/" + m.top.id)
+  if m.top.id = "recent-video" then
+    url.SetUrl(m.global.serverAddress + "/client/recent-video")
+  else
+    url.SetUrl(m.global.serverAddress + "/client/listing/" + m.top.id)
+  end if
   response = url.GetToString()
 
   if response.Len() < 2 then

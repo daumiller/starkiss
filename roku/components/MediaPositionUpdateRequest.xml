@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component name="MediaPositionUpdateRequest" extends="Task">
+  <script type="text/brightscript" uri="pkg:/components/MediaPositionUpdateRequest.brs" />
+  <interface>
+
+    <!-- input fields -->
+    <field id="id"       type="string"  />
+    <field id="position" type="integer" />
+
+  </interface>
+</component>

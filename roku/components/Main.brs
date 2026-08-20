@@ -23,7 +23,11 @@ function init()
   m.listMedia.observeField("playerContent", "OnListMedia_Play")
   m.listMedia.observeField("appFocusMover", "OnListMedia_FocusChanged")
   m.listMedia.observeField("errorMessage",  "OnListMedia_Error")
-  m.videoPlayer.observeField("state", "OnVideoPlayer_StateChanged")
+  m.videoPlayer.observeField("state",    "OnVideoPlayer_StateChanged")
+  m.videoPlayer.observeField("position", "OnVideoPlayer_PositionChanged")
+  m.pendingSeekPosition    = 0
+  m.progressLastSent       = 0
+  m.pendingProgressUpdates = []
   m.videoPlayer.playbackActionButtons = [ {text:"Play Next"}, {text:"Restart"} ]
   m.videoPlayer.observeField("playbackActionButtonSelected", "OnVideoPlayer_PlaybackActionButtonSelected")
   m.settings.observeField("appFocusMover", "OnSettings_FocusChanged")
@@ -217,6 +221,8 @@ end function
 function OnListMedia_Play() as void
   print "Playing media: " + m.listMedia.playerContent.GetField("url")
   m.videoPlayer.content = m.listMedia.playerContent
+  m.pendingSeekPosition = m.listMedia.resumePosition
+  m.progressLastSent    = m.listMedia.resumePosition
   setFocusComponent("videoPlayer")
   m.videoPlayer.control = "play"
 end function
@@ -240,7 +246,14 @@ function OnSettings_ServerAddressReset() as void
 end function
 
 function OnVideoPlayer_StateChanged() as void
+  if m.videoPlayer.state = "playing" then
+    if m.pendingSeekPosition > 0 then m.videoPlayer.seek = m.pendingSeekPosition
+    m.pendingSeekPosition = 0
+  end if
+
   if m.videoPlayer.state = "finished" then
+    sendProgressUpdate(true)
+
     if m.global.autoPlay = true then
       if m.listMedia.callFunc("PlayNext") = true then return
     end if
@@ -248,6 +261,37 @@ function OnVideoPlayer_StateChanged() as void
     m.videoPlayer.control = "stop"
     setFocusComponent("listMedia")
   end if
+end function
+
+function OnVideoPlayer_PositionChanged() as void
+  sendProgressUpdate(false)
+end function
+
+' Report current playback position to the server, unless force=false and less than
+' 30 seconds have elapsed since the last report (guards against bursty notifications
+' from frequent play/pause toggles; the notificationInterval=30 on the Video node
+' already paces normal playback ticks to roughly this rate).
+function sendProgressUpdate(force as boolean) as void
+  if m.videoPlayer.content = invalid then return
+  if m.videoPlayer.content.isVideo <> true then return
+  id = m.videoPlayer.content.id
+  if (id = invalid) or (id = "") then return
+
+  position = m.videoPlayer.position
+  if (force = false) and (Abs(position - m.progressLastSent) < 30) then return
+  m.progressLastSent = position
+
+  ' drop finished tasks so this array doesn't grow unbounded
+  stillRunning = []
+  for each task in m.pendingProgressUpdates
+    if task.state <> "done" then stillRunning.push(task)
+  end for
+  m.pendingProgressUpdates = stillRunning
+
+  request = CreateObject("roSGNode", "MediaPositionUpdateRequest")
+  request.SetFields({ id: id, position: position })
+  request.control = "RUN"
+  m.pendingProgressUpdates.push(request)
 end function
 
 function OnVideoPlayer_PlaybackActionButtonSelected() as void
@@ -270,6 +314,7 @@ function OnKeyEvent(key as String, press as Boolean) as Boolean
 
   if m.focusComponent = "videoPlayer" then
     if key = "back" then
+      sendProgressUpdate(true)
       m.videoPlayer.control = "stop"
       setFocusComponent("listMedia")
       return true

@@ -12,6 +12,9 @@ var DBFILE     string  = "starkiss.db"
 var ADDRESS    string  = ":4331" // server binding address; can be overridden by environment variable
 var DEBUG      bool    = false   // debug mode; can be overridden by environment variable
 var JWT_KEY    []byte  = nil     // JWT key; created or read from DB in propertiesMain()
+var PROGRESS_ABORTED_CUTOFF int64 = 30  // seconds; below this, reported progress is 0
+var PROGRESS_CREDITS_SHORT  int64 = 300 // seconds; for Duration < 45min, remaining time below this reports 0
+var PROGRESS_CREDITS_LONG   int64 = 600 // seconds; for Duration >= 45min, remaining time below this reports 0
 
 // simple debug handler for 500s
 func debug500(context echo.Context, err error) error {
