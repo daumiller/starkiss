@@ -55,11 +55,14 @@ function Starkiss(props) {
       }
       setParents([ { id:"home", name:"Home" } ]);
       const categories = result.body;
-      categories.sort((a, b) => (a.sortIndex - b.sortIndex));
+      categories.sort((a, b) => (a.sort_index - b.sort_index));
+      categories.unshift({ id:"recent-video", name:"Recent" });
       setChildType("categories");
       setChildren(categories);
     } else {
-      const result = await api(`${SERVER_ROOT}/client/listing/${id}`, "GET");
+      // "recent-video" is a virtual category (not in /client/categories), served from its own route.
+      const listing_path = (id === "recent-video") ? `${SERVER_ROOT}/client/recent-video` : `${SERVER_ROOT}/client/listing/${id}`;
+      const result = await api(listing_path, "GET");
       if((result.status < 200) || (result.status > 299)) {
         setError(`Error ${(result.body && result.body.error) || result.status} retrieving listing`);
         return;
